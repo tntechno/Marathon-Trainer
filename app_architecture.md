@@ -1,27 +1,25 @@
-# Mobile Application Architecture (iOS & Android)
+# Mobile Application Architecture
 
-## 1. Platform & Tech Stack
-- **Frontend:** React Native or Flutter (single codebase for iOS & Android)
-- **State Management:** Zustand / Redux Toolkit (React Native) or Riverpod / Bloc (Flutter)
-- **Backend & Database:** Firebase / Supabase (Auth, PostgreSQL/Firestore, Cloud Functions)
-- **Wearables & GPS Integrations:** Apple HealthKit, Google Health Connect, Garmin Connect, Strava API
+## 1. Current Production Stack (Option 1 — Static GitHub Pages)
+- **Entry Point:** Single self-contained `index.html`
+- **Frontend:** React 18, Babel standalone, Tailwind CSS (loaded via CDN)
+- **Persistence:** Browser `localStorage` (`mt_profile`, `mt_logs`, `mt_weeks`, `mt_days`, `mt_strength_checks`)
+- **Hosting:** Public GitHub Pages (`main` branch, `/ (root)`)
 
-## 2. Core Features
-1. **Runner Profile & Onboarding**
-   - Captures age, gender, experience, current abilities, and race goals.
-   - Auto-calculates training paces and heart rate zones.
-2. **Workout Tracking & GPS**
-   - Live run tracking (distance, pace, splits, elevation, heart rate).
-   - Automatic sync from smartwatches and wearables.
-3. **Adaptive Coaching Feedback Engine**
-   - Compares actual workout data against prescribed targets.
-   - Flags overtraining/fatigue indicators (elevated resting HR, pace drift).
-   - Generates post-run insights and weekly plan adjustments.
-4. **Performance Dashboard**
-   - Weekly mileage adherence, CTL/ATL/TSB (fitness vs. fatigue trends), and race-time predictor.
+## 2. Implemented Features
+- **Dashboard / Home:** Coach feedback engine, mileage totals, strength/cross-training counts, average RPE, recent workout feed.
+- **16-Week Plan + Daily Mon–Sun View (P1-A):** Expandable weekly cards with Mon–Sun workout slots, daily checkboxes, and Week 16 race-week taper schedule.
+- **Strength & Mobility Checklists (P1-C):** 3 Masters 65+ routines (*Lower Body & Bone Density*, *Core & Hip Stability*, *Post-Run Mobility & Recovery*) with tap-to-log completion.
+- **Custom Workout Logger:** Log Run, Strength, or Cross-Train sessions (date, type, distance, duration, avg HR, RPE, notes).
+- **Karvonen HR Zones:** Editable Max HR and Resting HR with live Zone 1–5 calculations.
 
-## 3. Core Data Models
-- **User:** `id`, `age`, `gender`, `experience_level`, `vo2max_est`, `max_hr`, `resting_hr`
-- **TrainingPlan:** `id`, `user_id`, `goal_race`, `race_date`, `target_time`, `phase`
-- **Workout:** `id`, `plan_id`, `date`, `type`, `target_distance`, `target_pace`, `actual_distance`, `actual_pace`, `avg_hr`, `rpe`, `notes`
-- **Feedback:** `id`, `workout_id`, `summary`, `adherence_score`, `next_step_recommendation`
+## 3. Future Production Upgrade Path (Phase 3)
+- **Framework:** Vite + React (or React Native / Flutter for native iOS & Android builds)
+- **Backend:** Firebase or Supabase (Auth, PostgreSQL/Firestore, cross-device cloud sync)
+- **Integrations:** Apple HealthKit, Google Health Connect, Garmin Connect, Strava API
+
+## 4. Core Data Models
+- `User`: `id`, `age`, `gender`, `experience_level`, `max_hr`, `resting_hr`
+- `TrainingPlan`: `id`, `user_id`, `goal_race`, `race_date`, `target_time`, `phase`
+- `Workout`: `id`, `plan_id`, `date`, `category`, `type`, `distance`, `duration`, `avg_hr`, `rpe`, `notes`
+- `StrengthCheck`: `template_id`, `exercise_id`, `completed`

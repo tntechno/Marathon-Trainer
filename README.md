@@ -1,20 +1,18 @@
-# Marathon Trainer Project
+# Marathon Trainer
 
-## Overview
-A comprehensive running coaching program and cross-platform mobile application (iOS & Android) designed to generate personalized marathon training plans and provide actionable performance feedback.
+A personalized marathon coaching program and mobile-first web application hosted on GitHub Pages (`index.html`), tailored for a **67-year-old female veteran runner** (14 marathons, 20 half marathons, current 4:20 marathon / ~9:55 pace).
 
-## Core Deliverables
-1. **Personalized Training Program (`training_program.md`)**
-   - Tailored to the runner's age, gender, experience level, current fitness/abilities, target race, and weekly availability.
-   - Includes structured phases (Base, Build, Peak, Taper), pace/heart-rate zones, and recovery guidelines.
-2. **Mobile Application Blueprint (`app_architecture.md`)**
-   - Cross-platform iOS & Android app specification (React Native / Flutter).
-   - GPS & wearable syncing, workout logging, and AI coaching feedback engine.
-3. **Word & Excel Tracking Files**
-   - `.docx`: Full training plan & app specification document.
-   - `.xlsx`: Multi-tab training schedule, pace/HR zone calculator, and performance dashboard.
+## Project Structure
+- `index.html` — Standalone React/Tailwind mobile-first web app (zero build step for GitHub Pages)
+- `Marathon_Trainer_Personalized_Plan.docx` — Full 16-week training plan & Masters 65+ coaching guidance
+- `Marathon_Trainer_Personalized_Tracker.xlsx` — Multi-tab Excel schedule & Karvonen HR zone calculator
+- `README.md` — Project overview and setup instructions
+- `training_program.md` — Personalized runner profile, pace/HR zones, and 4-phase plan
+- `app_architecture.md` — App tech stack, implemented features, and data models
+- `roadmap.md` — Prioritized backlog of implemented and recommended future features
 
-## Next Steps
-- Complete the runner profile intake in `training_program.md`.
-- Customize the training schedule and generate the `.docx` and `.xlsx` files.
-- Begin app UI/UX prototyping or architecture implementation.
+## Quick Deploy (GitHub Pages)
+1. Upload `index.html` to the root of your public `Marathon-Trainer` GitHub repository.
+2. Go to **Settings → Pages**.
+3. Under **Build and deployment**, set **Source** to **Deploy from a branch**, choose **`main`** and **`/ (root)`**, and click **Save**.
+4. Open the live URL on iPhone or Android and tap **Add to Home Screen** for an app-like experience.
