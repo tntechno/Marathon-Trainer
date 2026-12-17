@@ -212,6 +212,10 @@
           return { date: new Date().toISOString().slice(0, 10), rhr: 52, sleep: 4, soreness: 2 };
         }
       });
+      const [readinessHistory, setReadinessHistory] = useState(() => {
+        try { return JSON.parse(localStorage.getItem("mt_readiness_history")) || []; } catch { return []; }
+      });
+      const [readinessSavedMsg, setReadinessSavedMsg] = useState("");
       const [showBackupStatus, setShowBackupStatus] = useState("");
 
       // Built-in Live Run Timer state
@@ -266,12 +270,33 @@
       useEffect(() => { localStorage.setItem("mt_days", JSON.stringify(completedDays)); }, [completedDays]);
       useEffect(() => { localStorage.setItem("mt_strength_checks", JSON.stringify(checkedEx)); }, [checkedEx]);
       useEffect(() => { localStorage.setItem("mt_readiness", JSON.stringify(readiness)); }, [readiness]);
+      useEffect(() => { localStorage.setItem("mt_readiness_history", JSON.stringify(readinessHistory)); }, [readinessHistory]);
 
       const zones = useMemo(() => getZones(Number(profile.maxHR) || 161, Number(profile.restingHR) || 52), [profile]);
       const readinessResult = useMemo(
         () => evaluateReadiness(readiness.rhr, profile.restingHR, readiness.sleep, readiness.soreness),
         [readiness, profile.restingHR]
       );
+
+      function handleSaveReadiness() {
+        const today = new Date().toISOString().slice(0, 10);
+        const entry = {
+          id: Date.now(),
+          date: today,
+          rhr: Number(readiness.rhr) || Number(profile.restingHR) || 52,
+          sleep: Number(readiness.sleep) || 3,
+          soreness: Number(readiness.soreness) || 2,
+          status: readinessResult.status,
+          tone: readinessResult.tone
+        };
+        setReadiness(prev => ({ ...prev, date: today }));
+        setReadinessHistory(prev => {
+          const filtered = prev.filter(item => item.date !== today);
+          return [entry, ...filtered].slice(0, 30);
+        });
+        setReadinessSavedMsg(`Check-in saved for ${today}`);
+        setTimeout(() => setReadinessSavedMsg(""), 3000);
+      }
 
       const stats = useMemo(() => {
         const runLogs = logs.filter(l => l.category === "Run");
@@ -397,7 +422,8 @@
           completedWeeks,
           completedDays,
           checkedEx,
-          readiness
+          readiness,
+          readinessHistory
         };
         const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
         const url = URL.createObjectURL(blob);
@@ -445,6 +471,7 @@
             if (Array.isArray(data.completedDays)) setCompletedDays(data.completedDays);
             if (data.checkedEx && typeof data.checkedEx === "object") setCheckedEx(data.checkedEx);
             if (data.readiness && typeof data.readiness === "object") setReadiness(data.readiness);
+            if (Array.isArray(data.readinessHistory)) setReadinessHistory(data.readinessHistory);
             setShowBackupStatus("Backup restored successfully!");
           } catch {
             setShowBackupStatus("Error: Invalid JSON backup file.");
@@ -570,6 +597,32 @@
                     <div className="font-bold">{readinessResult.status}</div>
                     <div className="mt-0.5 leading-snug">{readinessResult.rec}</div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={handleSaveReadiness}
+                    className="w-full py-2 bg-[#1B365D] hover:bg-blue-900 text-white text-xs font-bold rounded-lg shadow-sm"
+                  >
+                    Save / Log Check-in
+                  </button>
+                  {readinessSavedMsg && (
+                    <div className="text-[11px] text-center font-semibold text-emerald-700">
+                      ✓ {readinessSavedMsg}
+                    </div>
+                  )}
+                  {readinessHistory.length > 0 && (
+                    <div className="pt-1.5 border-t border-slate-200 space-y-1">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Recent Check-Ins</div>
+                      {readinessHistory.slice(0, 3).map(h => (
+                        <div key={h.id} className="flex items-center justify-between text-[11px] text-slate-600">
+                          <span className="font-medium text-slate-700">{h.date}</span>
+                          <span>{h.rhr} bpm • Sleep {h.sleep} • Sore {h.soreness}</span>
+                          <span className={`font-bold ${h.tone === "emerald" ? "text-emerald-700" : h.tone === "amber" ? "text-amber-700" : "text-rose-700"}`}>
+                            {h.tone === "emerald" ? "Ready" : h.tone === "amber" ? "Moderate" : "Rest"}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 {/* Coach Feedback */}
