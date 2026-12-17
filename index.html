@@ -51,6 +51,14 @@
       { week: 16, phase: "Race Week", targetMiles: 36.2, longRun: 26.2, quality: "MARATHON RACE DAY", strengthDays: 0, notes: "Trust your training!" },
     ];
 
+    function formatTimer(totalSec) {
+      const hrs = Math.floor(totalSec / 3600);
+      const mins = Math.floor((totalSec % 3600) / 60);
+      const secs = totalSec % 60;
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${pad(hrs)}:${pad(mins)}:${pad(secs)}`;
+    }
+
     // P1-A: Daily Mon-Sun Workout Generator for any week
     function getDailySchedule(w) {
       if (w.week === 16) {
@@ -192,7 +200,6 @@
       const [checkedEx, setCheckedEx] = useState(() => {
         try { return JSON.parse(localStorage.getItem("mt_strength_checks")) || {}; } catch { return {}; }
       });
-      // P2-B: Morning Readiness Check-In state
       const [readiness, setReadiness] = useState(() => {
         try {
           return JSON.parse(localStorage.getItem("mt_readiness")) || {
@@ -206,6 +213,39 @@
         }
       });
       const [showBackupStatus, setShowBackupStatus] = useState("");
+
+      // Built-in Live Run Timer state
+      const [timerRunning, setTimerRunning] = useState(false);
+      const [timerSeconds, setTimerSeconds] = useState(0);
+
+      useEffect(() => {
+        if (!timerRunning) return;
+        const id = setInterval(() => setTimerSeconds(s => s + 1), 1000);
+        return () => clearInterval(id);
+      }, [timerRunning]);
+
+      function handleTimerStart() { setTimerRunning(true); }
+      function handleTimerPause() { setTimerRunning(false); }
+      function handleTimerReset() {
+        setTimerRunning(false);
+        setTimerSeconds(0);
+      }
+      function handleTimerStopAndLog() {
+        setTimerRunning(false);
+        const mins = Math.max(1, Math.round(timerSeconds / 60));
+        setEditingId(null);
+        setForm({
+          date: new Date().toISOString().slice(0, 10),
+          category: "Run",
+          type: "Easy Run (Zone 2)",
+          distance: "",
+          duration: String(mins),
+          avgHR: "",
+          rpe: "5",
+          notes: `Timed run: ${formatTimer(timerSeconds)}`
+        });
+        setTab("log");
+      }
 
       // P1-D: Edit / Delete Logged Workouts state
       const [editingId, setEditingId] = useState(null);
@@ -290,7 +330,6 @@
         setTab("dashboard");
       }
 
-      // P1-D: Edit / Delete handlers
       function handleEditLog(item) {
         setEditingId(item.id);
         setForm({
@@ -349,7 +388,6 @@
         setTab("dashboard");
       }
 
-      // P1-B: Export / Import JSON & CSV
       function exportJSON() {
         const payload = {
           version: 1,
@@ -435,6 +473,54 @@
           <main className="flex-1 p-4 space-y-4 overflow-y-auto">
             {tab === "dashboard" && (
               <>
+                {/* Live Run Timer Card */}
+                <div className="bg-[#1B365D] text-white rounded-xl p-4 shadow-md space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase tracking-wider text-blue-200">Run Timer</span>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${timerRunning ? "bg-emerald-500 text-white" : timerSeconds > 0 ? "bg-amber-400 text-slate-900" : "bg-blue-800 text-blue-200"}`}>
+                      {timerRunning ? "RUNNING" : timerSeconds > 0 ? "PAUSED" : "READY"}
+                    </span>
+                  </div>
+                  <div className="text-4xl font-mono font-bold text-center tracking-wider py-1">
+                    {formatTimer(timerSeconds)}
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {!timerRunning ? (
+                      <button
+                        type="button"
+                        onClick={handleTimerStart}
+                        className="py-2 bg-emerald-500 hover:bg-emerald-600 text-white font-bold rounded-lg text-xs"
+                      >
+                        {timerSeconds > 0 ? "Resume" : "Start Run"}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleTimerPause}
+                        className="py-2 bg-amber-400 hover:bg-amber-500 text-slate-900 font-bold rounded-lg text-xs"
+                      >
+                        Pause
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleTimerStopAndLog}
+                      disabled={timerSeconds === 0}
+                      className={`py-2 font-bold rounded-lg text-xs ${timerSeconds === 0 ? "bg-blue-900/50 text-blue-400 cursor-not-allowed" : "bg-white text-[#1B365D] hover:bg-blue-50"}`}
+                    >
+                      Stop & Log
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleTimerReset}
+                      disabled={timerSeconds === 0 && !timerRunning}
+                      className={`py-2 font-bold rounded-lg text-xs ${timerSeconds === 0 && !timerRunning ? "bg-blue-900/50 text-blue-400 cursor-not-allowed" : "bg-blue-800 text-white hover:bg-blue-700"}`}
+                    >
+                      Reset
+                    </button>
+                  </div>
+                </div>
+
                 {/* P2-B: Morning Readiness Check-In (Autoregulation) */}
                 <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
                   <div className="flex items-center justify-between">

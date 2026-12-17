@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Marathon Trainer — Personalized Coaching App</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    body { -webkit-tap-highlight-color: transparent; background: #f1f5f9; }
+    .hide-scrollbar::-webkit-scrollbar { display: none; }
+    .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-900 font-sans">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo, useRef } = React;
+
+    const DEFAULT_PROFILE = {
+      name: "Veteran Marathoner",
+      gender: "Female",
+      age: 67,
+      marathons: 14,
+      halfMarathons: 20,
+      currentMarathon: "4:20:00",
+      currentPace: "9:55 / mi",
+      maxHR: 161,
+      restingHR: 52,
+    };
+
+    const INITIAL_PLAN = [
+      { week: 1, phase: "Base", targetMiles: 26, longRun: 9, quality: "Easy + 4x20s strides", strengthDays: 2, notes: "Build consistent rhythm" },
+      { week: 2, phase: "Base", targetMiles: 28, longRun: 10, quality: "Easy + 6x20s strides", strengthDays: 2, notes: "Keep Zone 2 conversational" },
+      { week: 3, phase: "Base", targetMiles: 30, longRun: 12, quality: "15 min steady Zone 3", strengthDays: 2, notes: "Light hip & glute activation" },
+      { week: 4, phase: "Base (Step-Back)", targetMiles: 24, longRun: 9, quality: "Easy recovery week", strengthDays: 1, notes: "Prioritize sleep & mobility" },
+      { week: 5, phase: "Build", targetMiles: 32, longRun: 13, quality: "20 min tempo (9:00–9:20)", strengthDays: 2, notes: "Smooth turnover" },
+      { week: 6, phase: "Build", targetMiles: 34, longRun: 14, quality: "3 mi @ Marathon Pace", strengthDays: 2, notes: "Lock in 9:45–9:55 feel" },
+      { week: 7, phase: "Build", targetMiles: 36, longRun: 15, quality: "2x12 min tempo w/ 3 min jog", strengthDays: 2, notes: "Good post-run protein" },
+      { week: 8, phase: "Build (Step-Back)", targetMiles: 28, longRun: 11, quality: "Easy recovery week", strengthDays: 1, notes: "Check RHR & joint freshness" },
+      { week: 9, phase: "Peak", targetMiles: 38, longRun: 16, quality: "4 mi @ MP inside long run", strengthDays: 2, notes: "Test race-day gels & hydration" },
+      { week: 10, phase: "Peak", targetMiles: 40, longRun: 18, quality: "25 min tempo", strengthDays: 2, notes: "Practice morning breakfast" },
+      { week: 11, phase: "Peak", targetMiles: 42, longRun: 20, quality: "6 mi @ MP finish on long run", strengthDays: 1, notes: "Peak endurance confidence run" },
+      { week: 12, phase: "Peak (Step-Back)", targetMiles: 32, longRun: 13, quality: "Easy recovery week", strengthDays: 1, notes: "Absorb peak training load" },
+      { week: 13, phase: "Peak", targetMiles: 38, longRun: 16, quality: "8 mi @ Marathon Pace", strengthDays: 1, notes: "Lock in race rhythm" },
+      { week: 14, phase: "Taper", targetMiles: 30, longRun: 12, quality: "20 min tempo", strengthDays: 1, notes: "Reduce volume ~25%" },
+      { week: 15, phase: "Taper", targetMiles: 22, longRun: 8, quality: "3x1 mi @ MP", strengthDays: 0, notes: "Legs feel bouncy; rest up" },
+      { week: 16, phase: "Race Week", targetMiles: 36.2, longRun: 26.2, quality: "MARATHON RACE DAY", strengthDays: 0, notes: "Trust your training!" },
+    ];
+
+    // P1-A: Daily Mon-Sun Workout Generator for any week
+    function getDailySchedule(w) {
+      if (w.week === 16) {
+        return [
+          { day: "Mon", category: "Rest", title: "Rest & Gentle Walk", detail: "Hydrate well, light stretching" },
+          { day: "Tue", category: "Run", title: "Easy Shakeout (3 mi)", detail: "Zone 2 (10:55–11:30 / mi) + 3 strides" },
+          { day: "Wed", category: "Cross-Train", title: "Mobility & Core (15 min)", detail: "No heavy weights" },
+          { day: "Thu", category: "Run", title: "Easy Run (3 mi)", detail: "Stay relaxed, save legs" },
+          { day: "Fri", category: "Rest", title: "Complete Rest", detail: "Carb-load & pack race kit" },
+          { day: "Sat", category: "Run", title: "Shakeout Jog (2 mi)", detail: "Optional easy flush" },
+          { day: "Sun", category: "Run", title: "MARATHON RACE DAY (26.2 mi)", detail: "Target 9:45–9:55 / mi. Trust your training!" },
+        ];
+      }
+      const remaining = Math.max(0, +(w.targetMiles - w.longRun).toFixed(1));
+      const tueMiles = +(remaining * 0.30).toFixed(1);
+      const thuMiles = +(remaining * 0.40).toFixed(1);
+      const satMiles = +(remaining - tueMiles - thuMiles).toFixed(1);
+
+      return [
+        { day: "Mon", category: "Rest", title: "Rest / Active Recovery", detail: "Easy walk, foam rolling, sleep focus" },
+        { day: "Tue", category: "Run", title: `Easy Run (${tueMiles} mi)`, detail: "Zone 2 (10:55–11:30 / mi)" },
+        { day: "Wed", category: w.strengthDays >= 1 ? "Strength" : "Cross-Train", title: w.strengthDays >= 1 ? "Strength: Lower Body & Bone Density" : "Easy Cross-Train / Mobility", detail: w.strengthDays >= 1 ? "30–35 min — use Strength tab checklist" : "Cycling, swimming, or gentle yoga" },
+        { day: "Thu", category: "Run", title: `Quality Run (${thuMiles} mi)`, detail: w.quality },
+        { day: "Fri", category: w.strengthDays >= 2 ? "Strength" : "Rest", title: w.strengthDays >= 2 ? "Strength: Core & Hip Stability" : "Rest / Mobility", detail: w.strengthDays >= 2 ? "25–30 min — use Strength tab checklist" : "Keep legs fresh for weekend" },
+        { day: "Sat", category: "Run", title: `Easy Shakeout (${satMiles} mi)`, detail: "Conversational Zone 2 effort" },
+        { day: "Sun", category: "Run", title: `Long Run (${w.longRun} mi)`, detail: w.phase.includes("Peak") ? "10:40–11:15 / mi • Practice gels & hydration" : "Steady Zone 2–3 endurance pace" },
+      ];
+    }
+
+    // P1-C: Masters 65+ Strength & Mobility Checklist Templates
+    const STRENGTH_TEMPLATES = [
+      {
+        id: "lower_bone",
+        title: "Lower Body & Bone Density",
+        duration: "35 min",
+        focus: "Glutes, hamstrings, calves & axial bone loading",
+        exercises: [
+          { id: "lb1", name: "Goblet Squats", sets: "3 × 10 reps" },
+          { id: "lb2", name: "Single-Leg Romanian Deadlifts (RDLs)", sets: "3 × 8 each leg" },
+          { id: "lb3", name: "Step-Ups (Controlled)", sets: "2 × 10 each leg" },
+          { id: "lb4", name: "Standing Calf Raises (Slow eccentric)", sets: "3 × 12 reps" },
+          { id: "lb5", name: "Glute Bridges (Pause 2s at top)", sets: "3 × 12 reps" },
+        ]
+      },
+      {
+        id: "core_hip",
+        title: "Core & Hip Stability",
+        duration: "25 min",
+        focus: "Pelvic stability, posture & single-leg balance",
+        exercises: [
+          { id: "ch1", name: "Side-Lying Clamshells (Band)", sets: "3 × 12 each side" },
+          { id: "ch2", name: "Front Plank", sets: "3 × 30–45 sec" },
+          { id: "ch3", name: "Side Plank", sets: "2 × 25–30 sec each side" },
+          { id: "ch4", name: "Bird-Dogs", sets: "2 × 10 each side" },
+          { id: "ch5", name: "Single-Leg Balance Stand", sets: "2 × 30 sec each leg" },
+        ]
+      },
+      {
+        id: "mobility",
+        title: "Post-Run Mobility & Recovery",
+        duration: "15 min",
+        focus: "Hip flexors, calves, hamstrings & thoracic spine",
+        exercises: [
+          { id: "mb1", name: "90/90 Hip Switches", sets: "2 × 6 each side" },
+          { id: "mb2", name: "Half-Kneeling Hip Flexor Stretch", sets: "2 × 45 sec each side" },
+          { id: "mb3", name: "Wall Calf Stretch (Straight & Bent Knee)", sets: "2 × 30 sec each" },
+          { id: "mb4", name: "Foam Roll Quads & Glutes", sets: "3 min total" },
+          { id: "mb5", name: "Cat-Cow Thoracic Mobility", sets: "10 slow cycles" },
+        ]
+      }
+    ];
+
+    const SAMPLE_LOGS = [
+      { id: 1, date: new Date().toISOString().slice(0, 10), category: "Run", type: "Easy Run (Zone 2)", distance: 5.0, duration: 56, avgHR: 123, rpe: 4, notes: "Felt smooth and conversational." },
+      { id: 2, date: new Date(Date.now() - 86400000).toISOString().slice(0, 10), category: "Strength", type: "Lower Body & Bone Density", distance: 0, duration: 35, avgHR: 102, rpe: 6, notes: "Goblet squats, single-leg RDLs, calf raises, planks." }
+    ];
+
+    function getZones(maxHR, restingHR) {
+      const hrr = Math.max(40, maxHR - restingHR);
+      return [
+        { name: "Zone 1", label: "Recovery / Warm-up", range: `${Math.round(hrr*0.5+restingHR)}–${Math.round(hrr*0.6+restingHR)} bpm`, pace: "11:45+ / mi", color: "bg-slate-400" },
+        { name: "Zone 2", label: "Easy Aerobic Base", range: `${Math.round(hrr*0.6+restingHR)}–${Math.round(hrr*0.7+restingHR)} bpm`, pace: "10:55–11:30 / mi", color: "bg-emerald-500" },
+        { name: "Zone 3", label: "Steady / Marathon Feel", range: `${Math.round(hrr*0.7+restingHR)}–${Math.round(hrr*0.8+restingHR)} bpm`, pace: "9:45–9:55 / mi", color: "bg-blue-500" },
+        { name: "Zone 4", label: "Lactate Threshold / Tempo", range: `${Math.round(hrr*0.8+restingHR)}–${Math.round(hrr*0.9+restingHR)} bpm`, pace: "9:00–9:20 / mi", color: "bg-amber-500" },
+        { name: "Zone 5", label: "VO2 Max / Short Speed", range: `${Math.round(hrr*0.9+restingHR)}–${Math.round(hrr*1.0+restingHR)} bpm`, pace: "8:15–8:45 / mi", color: "bg-rose-500" },
+      ];
+    }
+
+    function evaluateReadiness(rhr, baselineRhr, sleep, soreness) {
+      const hrDiff = (Number(rhr) || baselineRhr) - (Number(baselineRhr) || 52);
+      const s = Number(sleep) || 3;
+      const so = Number(soreness) || 2;
+      let score = 0;
+      if (hrDiff >= 7) score += 2;
+      else if (hrDiff >= 4) score += 1;
+      if (s <= 2) score += 2;
+      else if (s === 3) score += 1;
+      if (so >= 4) score += 2;
+      else if (so === 3) score += 1;
+
+      if (score >= 4) {
+        return {
+          status: "Rest / Swap Recommended",
+          tone: "rose",
+          rec: "Recovery signals are elevated. Swap any tempo, intervals, or long run for an easy walk, gentle Zone 1 flush, or Post-Run Mobility & Recovery."
+        };
+      }
+      if (score >= 2) {
+        return {
+          status: "Moderate — Dial Back",
+          tone: "amber",
+          rec: "Keep effort strictly conversational (Zone 2) today, shorten quality segments by ~20%, and prioritize 25–30g protein + early sleep."
+        };
+      }
+      return {
+        status: "Ready to Train",
+        tone: "emerald",
+        rec: "Signals look strong! You are green-lit for your scheduled workout as planned."
+      };
+    }
+
+    function App() {
+      const [tab, setTab] = useState("dashboard");
+      const fileInputRef = useRef(null);
+
+      const [profile, setProfile] = useState(() => {
+        try { return JSON.parse(localStorage.getItem("mt_profile")) || DEFAULT_PROFILE; } catch { return DEFAULT_PROFILE; }
+      });
+      const [logs, setLogs] = useState(() => {
+        try { return JSON.parse(localStorage.getItem("mt_logs")) || SAMPLE_LOGS; } catch { return SAMPLE_LOGS; }
+      });
+      const [completedWeeks, setCompletedWeeks] = useState(() => {
+        try { return JSON.parse(localStorage.getItem("mt_weeks")) || []; } catch { return []; }
+      });
+      const [completedDays, setCompletedDays] = useState(() => {
+        try { return JSON.parse(localStorage.getItem("mt_days")) || []; } catch { return []; }
+      });
+      const [expandedWeek, setExpandedWeek] = useState(1);
+      const [checkedEx, setCheckedEx] = useState(() => {
+        try { return JSON.parse(localStorage.getItem("mt_strength_checks")) || {}; } catch { return {}; }
+      });
+      // P2-B: Morning Readiness Check-In state
+      const [readiness, setReadiness] = useState(() => {
+        try {
+          return JSON.parse(localStorage.getItem("mt_readiness")) || {
+            date: new Date().toISOString().slice(0, 10),
+            rhr: 52,
+            sleep: 4,
+            soreness: 2,
+          };
+        } catch {
+          return { date: new Date().toISOString().slice(0, 10), rhr: 52, sleep: 4, soreness: 2 };
+        }
+      });
+      const [showBackupStatus, setShowBackupStatus] = useState("");
+
+      // P1-D: Edit / Delete Logged Workouts state
+      const [editingId, setEditingId] = useState(null);
+      const [form, setForm] = useState({
+        date: new Date().toISOString().slice(0, 10),
+        category: "Run",
+        type: "Easy Run (Zone 2)",
+        distance: "",
+        duration: "",
+        avgHR: "",
+        rpe: "5",
+        notes: ""
+      });
+
+      useEffect(() => { localStorage.setItem("mt_profile", JSON.stringify(profile)); }, [profile]);
+      useEffect(() => { localStorage.setItem("mt_logs", JSON.stringify(logs)); }, [logs]);
+      useEffect(() => { localStorage.setItem("mt_weeks", JSON.stringify(completedWeeks)); }, [completedWeeks]);
+      useEffect(() => { localStorage.setItem("mt_days", JSON.stringify(completedDays)); }, [completedDays]);
+      useEffect(() => { localStorage.setItem("mt_strength_checks", JSON.stringify(checkedEx)); }, [checkedEx]);
+      useEffect(() => { localStorage.setItem("mt_readiness", JSON.stringify(readiness)); }, [readiness]);
+
+      const zones = useMemo(() => getZones(Number(profile.maxHR) || 161, Number(profile.restingHR) || 52), [profile]);
+      const readinessResult = useMemo(
+        () => evaluateReadiness(readiness.rhr, profile.restingHR, readiness.sleep, readiness.soreness),
+        [readiness, profile.restingHR]
+      );
+
+      const stats = useMemo(() => {
+        const runLogs = logs.filter(l => l.category === "Run");
+        const totalMiles = runLogs.reduce((s, l) => s + (parseFloat(l.distance) || 0), 0);
+        const strengthCount = logs.filter(l => l.category === "Strength").length;
+        const crossCount = logs.filter(l => l.category === "Cross-Train").length;
+        const avgRPE = logs.length ? (logs.reduce((s, l) => s + (parseFloat(l.rpe) || 0), 0) / logs.length).toFixed(1) : "—";
+        return { totalMiles: totalMiles.toFixed(1), runCount: runLogs.length, strengthCount, crossCount, avgRPE };
+      }, [logs]);
+
+      const coachInsight = useMemo(() => {
+        const recent = logs.slice(0, 5);
+        const highRPE = recent.filter(l => Number(l.rpe) >= 8).length;
+        if (highRPE >= 2) {
+          return { tone: "amber", title: "Recovery Reminder", text: "You've logged multiple high-effort sessions (RPE 8+). As a Masters 65+ marathoner, consider keeping your next run strictly in Zone 2 or taking an extra mobility day." };
+        }
+        if (stats.strengthCount < 2) {
+          return { tone: "blue", title: "Strength & Bone Density", text: "Aim for 2 short strength sessions per week. Open the Strength tab for guided Masters 65+ checklists." };
+        }
+        return { tone: "emerald", title: "Strong Training Balance", text: "Great consistency across running and non-running work! Remember ~25–30g of protein within an hour after hard or long runs." };
+      }, [logs, stats.strengthCount]);
+
+      function resetForm() {
+        setEditingId(null);
+        setForm({
+          date: new Date().toISOString().slice(0, 10),
+          category: "Run",
+          type: "Easy Run (Zone 2)",
+          distance: "",
+          duration: "",
+          avgHR: "",
+          rpe: "5",
+          notes: ""
+        });
+      }
+
+      function handleSaveLog(e) {
+        e.preventDefault();
+        const entry = {
+          id: editingId || Date.now(),
+          date: form.date,
+          category: form.category,
+          type: form.type,
+          distance: form.category === "Run" ? parseFloat(form.distance) || 0 : 0,
+          duration: parseFloat(form.duration) || 0,
+          avgHR: parseFloat(form.avgHR) || 0,
+          rpe: parseFloat(form.rpe) || 5,
+          notes: form.notes.trim()
+        };
+        if (editingId) {
+          setLogs(prev => prev.map(l => l.id === editingId ? entry : l));
+        } else {
+          setLogs(prev => [entry, ...prev]);
+        }
+        resetForm();
+        setTab("dashboard");
+      }
+
+      // P1-D: Edit / Delete handlers
+      function handleEditLog(item) {
+        setEditingId(item.id);
+        setForm({
+          date: item.date || new Date().toISOString().slice(0, 10),
+          category: item.category || "Run",
+          type: item.type || "",
+          distance: item.category === "Run" ? String(item.distance ?? "") : "",
+          duration: String(item.duration ?? ""),
+          avgHR: item.avgHR ? String(item.avgHR) : "",
+          rpe: String(item.rpe ?? "5"),
+          notes: item.notes || ""
+        });
+        setTab("log");
+      }
+
+      function handleDeleteLog(id) {
+        if (window.confirm("Delete this workout from your log?")) {
+          setLogs(prev => prev.filter(l => l.id !== id));
+        }
+      }
+
+      function toggleWeek(w, e) {
+        e.stopPropagation();
+        setCompletedWeeks(prev => prev.includes(w) ? prev.filter(x => x !== w) : [...prev, w]);
+      }
+
+      function toggleDay(weekNum, dayName) {
+        const key = `w${weekNum}-${dayName}`;
+        setCompletedDays(prev => prev.includes(key) ? prev.filter(x => x !== key) : [...prev, key]);
+      }
+
+      function toggleExercise(exId) {
+        setCheckedEx(prev => ({ ...prev, [exId]: !prev[exId] }));
+      }
+
+      function logStrengthTemplate(tpl) {
+        const completedList = tpl.exercises.filter(ex => checkedEx[ex.id]).map(ex => ex.name);
+        const notesText = completedList.length > 0
+          ? `Completed: ${completedList.join(", ")}`
+          : `Routine: ${tpl.title}`;
+        const entry = {
+          id: Date.now(),
+          date: new Date().toISOString().slice(0, 10),
+          category: tpl.id === "mobility" ? "Cross-Train" : "Strength",
+          type: tpl.title,
+          distance: 0,
+          duration: parseInt(tpl.duration) || 25,
+          avgHR: 0,
+          rpe: tpl.id === "mobility" ? 3 : 6,
+          notes: notesText
+        };
+        setLogs([entry, ...logs]);
+        const nextChecks = { ...checkedEx };
+        tpl.exercises.forEach(ex => { delete nextChecks[ex.id]; });
+        setCheckedEx(nextChecks);
+        setTab("dashboard");
+      }
+
+      // P1-B: Export / Import JSON & CSV
+      function exportJSON() {
+        const payload = {
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          profile,
+          logs,
+          completedWeeks,
+          completedDays,
+          checkedEx,
+          readiness
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `marathon-trainer-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        setShowBackupStatus("JSON backup downloaded.");
+      }
+
+      function exportCSV() {
+        const header = ["Date", "Category", "Type", "Distance (mi)", "Duration (min)", "Avg HR (bpm)", "RPE", "Notes"];
+        const rows = logs.map(l => [
+          l.date,
+          l.category,
+          `"${(l.type || "").replace(/"/g, '""')}"`,
+          l.distance ?? 0,
+          l.duration ?? 0,
+          l.avgHR ?? 0,
+          l.rpe ?? 0,
+          `"${(l.notes || "").replace(/"/g, '""')}"`
+        ]);
+        const csv = [header.join(","), ...rows.map(r => r.join(","))].join("\n");
+        const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `marathon-trainer-workouts-${new Date().toISOString().slice(0, 10)}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+        setShowBackupStatus("CSV exported for Excel.");
+      }
+
+      function handleImportJSON(e) {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const data = JSON.parse(reader.result);
+            if (data.profile) setProfile(data.profile);
+            if (Array.isArray(data.logs)) setLogs(data.logs);
+            if (Array.isArray(data.completedWeeks)) setCompletedWeeks(data.completedWeeks);
+            if (Array.isArray(data.completedDays)) setCompletedDays(data.completedDays);
+            if (data.checkedEx && typeof data.checkedEx === "object") setCheckedEx(data.checkedEx);
+            if (data.readiness && typeof data.readiness === "object") setReadiness(data.readiness);
+            setShowBackupStatus("Backup restored successfully!");
+          } catch {
+            setShowBackupStatus("Error: Invalid JSON backup file.");
+          }
+          e.target.value = "";
+        };
+        reader.readAsText(file);
+      }
+
+      return (
+        <div className="max-w-md mx-auto min-h-screen bg-white shadow-xl flex flex-col relative pb-20">
+          {/* Header */}
+          <header className="bg-[#1B365D] text-white px-5 pt-5 pb-4 sticky top-0 z-10 shadow">
+            <div className="flex items-center justify-between">
+              <div>
+                <h1 className="text-lg font-bold tracking-tight">Marathon Trainer</h1>
+                <p className="text-xs text-blue-200">{profile.gender}, Age {profile.age} • {profile.marathons} Marathons • {profile.currentMarathon}</p>
+              </div>
+              <span className="text-xs bg-blue-800/80 border border-blue-400/40 px-2.5 py-1 rounded-full font-semibold">
+                {completedWeeks.length}/16 Wks
+              </span>
+            </div>
+          </header>
+
+          {/* Main Content */}
+          <main className="flex-1 p-4 space-y-4 overflow-y-auto">
+            {tab === "dashboard" && (
+              <>
+                {/* P2-B: Morning Readiness Check-In (Autoregulation) */}
+                <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-[#1B365D] uppercase tracking-wider">Morning Readiness Check-In</span>
+                    <span className="text-[11px] text-slate-400">{readiness.date}</span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <label className="text-[10px] font-semibold text-slate-600 block">Resting HR</label>
+                      <input
+                        type="number"
+                        value={readiness.rhr}
+                        onChange={e => setReadiness({ ...readiness, rhr: e.target.value, date: new Date().toISOString().slice(0, 10) })}
+                        className="w-full mt-0.5 px-2 py-1 bg-white border border-slate-300 rounded text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-semibold text-slate-600 block">Sleep (1–5)</label>
+                      <select
+                        value={readiness.sleep}
+                        onChange={e => setReadiness({ ...readiness, sleep: Number(e.target.value), date: new Date().toISOString().slice(0, 10) })}
+                        className="w-full mt-0.5 px-1.5 py-1 bg-white border border-slate-300 rounded text-xs"
+                      >
+                        <option value={5}>5 - Great</option>
+                        <option value={4}>4 - Good</option>
+                        <option value={3}>3 - Fair</option>
+                        <option value={2}>2 - Poor</option>
+                        <option value={1}>1 - Very Poor</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="text-[10px] font-semibold text-slate-600 block">Soreness (1–5)</label>
+                      <select
+                        value={readiness.soreness}
+                        onChange={e => setReadiness({ ...readiness, soreness: Number(e.target.value), date: new Date().toISOString().slice(0, 10) })}
+                        className="w-full mt-0.5 px-1.5 py-1 bg-white border border-slate-300 rounded text-xs"
+                      >
+                        <option value={1}>1 - Fresh</option>
+                        <option value={2}>2 - Mild</option>
+                        <option value={3}>3 - Moderate</option>
+                        <option value={4}>4 - High</option>
+                        <option value={5}>5 - Very Sore</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div className={`rounded-lg p-2.5 text-xs border ${readinessResult.tone === "emerald" ? "bg-emerald-50 border-emerald-200 text-emerald-900" : readinessResult.tone === "amber" ? "bg-amber-50 border-amber-200 text-amber-900" : "bg-rose-50 border-rose-200 text-rose-900"}`}>
+                    <div className="font-bold">{readinessResult.status}</div>
+                    <div className="mt-0.5 leading-snug">{readinessResult.rec}</div>
+                  </div>
+                </div>
+
+                {/* Coach Feedback */}
+                <div className={`rounded-xl p-3.5 border ${coachInsight.tone === "emerald" ? "bg-emerald-50 border-emerald-200 text-emerald-900" : coachInsight.tone === "amber" ? "bg-amber-50 border-amber-200 text-amber-900" : "bg-blue-50 border-blue-200 text-blue-900"}`}>
+                  <div className="text-xs font-bold uppercase tracking-wider mb-1">Coach Feedback • {coachInsight.title}</div>
+                  <p className="text-xs leading-relaxed">{coachInsight.text}</p>
+                </div>
+
+                {/* Stats Grid */}
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+                    <div className="text-xs text-slate-500 font-medium">Logged Run Miles</div>
+                    <div className="text-2xl font-bold text-[#1B365D] mt-0.5">{stats.totalMiles} <span className="text-xs font-normal text-slate-500">mi</span></div>
+                  </div>
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+                    <div className="text-xs text-slate-500 font-medium">Strength Sessions</div>
+                    <div className="text-2xl font-bold text-[#1B365D] mt-0.5">{stats.strengthCount}</div>
+                  </div>
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+                    <div className="text-xs text-slate-500 font-medium">Cross-Training</div>
+                    <div className="text-2xl font-bold text-[#1B365D] mt-0.5">{stats.crossCount}</div>
+                  </div>
+                  <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5">
+                    <div className="text-xs text-slate-500 font-medium">Average RPE</div>
+                    <div className="text-2xl font-bold text-[#1B365D] mt-0.5">{stats.avgRPE}<span className="text-xs font-normal text-slate-500">/10</span></div>
+                  </div>
+                </div>
+
+                {/* Recent Workouts with P1-D Edit / Delete */}
+                <div>
+                  <h2 className="text-sm font-bold text-slate-800 mb-2">Recent Workouts</h2>
+                  <div className="space-y-2.5">
+                    {logs.length === 0 ? (
+                      <p className="text-sm text-slate-400 italic">No workouts logged yet. Tap "+ Log" or "Strength" below!</p>
+                    ) : logs.map(item => (
+                      <div key={item.id} className="bg-white border border-slate-200 rounded-xl p-3 shadow-sm">
+                        <div className="flex justify-between items-start gap-2">
+                          <div className="min-w-0">
+                            <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full mr-1.5 ${item.category === "Run" ? "bg-blue-100 text-blue-800" : item.category === "Strength" ? "bg-purple-100 text-purple-800" : "bg-teal-100 text-teal-800"}`}>
+                              {item.category}
+                            </span>
+                            <span className="font-semibold text-sm text-slate-900">{item.type}</span>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleEditLog(item)}
+                              title="Edit workout"
+                              className="text-[11px] font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 px-2 py-0.5 rounded"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteLog(item.id)}
+                              title="Delete workout"
+                              className="text-[11px] font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 px-2 py-0.5 rounded"
+                            >
+                              Del
+                            </button>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap gap-3 text-xs text-slate-600 mt-2">
+                          <span className="text-slate-400">{item.date}</span>
+                          {item.category === "Run" && <span><strong>{item.distance}</strong> mi</span>}
+                          <span><strong>{item.duration}</strong> min</span>
+                          {item.avgHR > 0 && <span><strong>{item.avgHR}</strong> bpm</span>}
+                          <span>RPE <strong>{item.rpe}/10</strong></span>
+                        </div>
+                        {item.notes && <p className="text-xs text-slate-500 mt-1.5 italic">"{item.notes}"</p>}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* P1-A: Daily Mon-Sun Schedule */}
+            {tab === "plan" && (
+              <div className="space-y-3">
+                <h2 className="text-sm font-bold text-slate-800">16-Week Plan & Daily Schedule</h2>
+                <p className="text-xs text-slate-500">Tap a week to expand its Mon–Sun workout slots. Check off each day as you complete it.</p>
+                {INITIAL_PLAN.map(w => {
+                  const done = completedWeeks.includes(w.week);
+                  const isOpen = expandedWeek === w.week;
+                  const days = getDailySchedule(w);
+                  const daysDoneCount = days.filter(d => completedDays.includes(`w${w.week}-${d.day}`)).length;
+
+                  return (
+                    <div key={w.week} className={`border rounded-xl overflow-hidden transition ${done ? "bg-emerald-50/50 border-emerald-300" : w.phase.includes("Step-Back") ? "bg-amber-50/40 border-amber-200" : "bg-white border-slate-200"}`}>
+                      <div onClick={() => setExpandedWeek(isOpen ? null : w.week)} className="cursor-pointer p-3.5 flex justify-between items-center">
+                        <div className="flex items-center gap-2.5">
+                          <button
+                            type="button"
+                            onClick={(e) => toggleWeek(w.week, e)}
+                            title="Mark week complete"
+                            className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold border ${done ? "bg-emerald-600 text-white border-emerald-600" : "bg-slate-100 text-slate-700 border-slate-300"}`}
+                          >
+                            {done ? "✓" : w.week}
+                          </button>
+                          <div>
+                            <div className="text-sm font-bold text-slate-900">Week {w.week} — {w.phase}</div>
+                            <div className="text-xs text-slate-600">{w.targetMiles} mi • Long Run: {w.longRun} mi • {daysDoneCount}/7 days</div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] font-semibold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-full">
+                            {w.strengthDays}x Str
+                          </span>
+                          <span className="text-slate-400 text-xs">{isOpen ? "▲" : "▼"}</span>
+                        </div>
+                      </div>
+
+                      {isOpen && (
+                        <div className="border-t border-slate-200 bg-slate-50/60 divide-y divide-slate-200/70">
+                          {days.map(d => {
+                            const dayDone = completedDays.includes(`w${w.week}-${d.day}`);
+                            return (
+                              <div
+                                key={d.day}
+                                onClick={() => toggleDay(w.week, d.day)}
+                                className={`cursor-pointer px-3.5 py-2.5 flex items-start gap-2.5 transition ${dayDone ? "bg-emerald-50/70" : ""}`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={dayDone}
+                                  readOnly
+                                  className="mt-1 h-4 w-4 accent-emerald-600 rounded"
+                                />
+                                <div className="flex-1">
+                                  <div className="flex items-center justify-between">
+                                    <span className={`text-xs font-bold ${dayDone ? "line-through text-slate-400" : "text-slate-800"}`}>
+                                      {d.day}: {d.title}
+                                    </span>
+                                    <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${d.category === "Run" ? "bg-blue-100 text-blue-700" : d.category === "Strength" ? "bg-purple-100 text-purple-700" : d.category === "Cross-Train" ? "bg-teal-100 text-teal-700" : "bg-slate-200 text-slate-600"}`}>
+                                      {d.category}
+                                    </span>
+                                  </div>
+                                  <div className={`text-[11px] mt-0.5 ${dayDone ? "line-through text-slate-400" : "text-slate-500"}`}>{d.detail}</div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* P1-C: Strength & Mobility Checklist Templates */}
+            {tab === "strength" && (
+              <div className="space-y-4">
+                <div>
+                  <h2 className="text-sm font-bold text-slate-800">Strength & Mobility Checklists</h2>
+                  <p className="text-xs text-slate-500">Tailored for Masters 65+ marathon durability & bone density. Check exercises off as you go, then tap to log the session.</p>
+                </div>
+
+                {STRENGTH_TEMPLATES.map(tpl => {
+                  const doneCount = tpl.exercises.filter(ex => checkedEx[ex.id]).length;
+                  return (
+                    <div key={tpl.id} className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
+                      <div className="bg-slate-50 px-4 py-3 border-b border-slate-200 flex justify-between items-center">
+                        <div>
+                          <div className="text-sm font-bold text-[#1B365D]">{tpl.title}</div>
+                          <div className="text-xs text-slate-500">{tpl.focus} • {tpl.duration}</div>
+                        </div>
+                        <span className="text-xs font-bold bg-purple-100 text-purple-800 px-2 py-0.5 rounded-full">
+                          {doneCount}/{tpl.exercises.length}
+                        </span>
+                      </div>
+                      <div className="divide-y divide-slate-100">
+                        {tpl.exercises.map(ex => {
+                          const isChecked = !!checkedEx[ex.id];
+                          return (
+                            <label key={ex.id} className={`flex items-center justify-between px-4 py-2.5 cursor-pointer ${isChecked ? "bg-emerald-50/50" : ""}`}>
+                              <div className="flex items-center gap-2.5">
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={() => toggleExercise(ex.id)}
+                                  className="h-4 w-4 accent-[#1B365D] rounded"
+                                />
+                                <span className={`text-sm ${isChecked ? "line-through text-slate-400" : "text-slate-800"}`}>{ex.name}</span>
+                              </div>
+                              <span className="text-xs font-medium text-slate-500">{ex.sets}</span>
+                            </label>
+                          );
+                        })}
+                      </div>
+                      <div className="p-3 bg-slate-50 border-t border-slate-200">
+                        <button
+                          type="button"
+                          onClick={() => logStrengthTemplate(tpl)}
+                          className="w-full py-2 bg-[#1B365D] text-white text-xs font-bold rounded-lg shadow-sm"
+                        >
+                          Log {tpl.title} ({doneCount > 0 ? `${doneCount} checked` : "Full Routine"})
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* P1-D: Add / Edit Workout Form */}
+            {tab === "log" && (
+              <form onSubmit={handleSaveLog} className="space-y-3.5">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-sm font-bold text-slate-800">{editingId ? "Edit Workout" : "Log Custom Workout"}</h2>
+                  {editingId && (
+                    <button type="button" onClick={resetForm} className="text-xs text-slate-500 underline">
+                      Cancel Edit
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {["Run", "Strength", "Cross-Train"].map(cat => (
+                    <button key={cat} type="button" onClick={() => setForm({ ...form, category: cat, type: editingId ? form.type : (cat === "Run" ? "Easy Run (Zone 2)" : cat === "Strength" ? "Lower Body & Bone Density" : "Cycling / Swimming / Yoga") })}
+                      className={`py-2 text-xs font-bold rounded-lg border ${form.category === cat ? "bg-[#1B365D] text-white border-[#1B365D]" : "bg-slate-50 text-slate-600 border-slate-200"}`}>
+                      {cat}
+                    </button>
+                  ))}
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">Date</label>
+                  <input type="date" value={form.date} onChange={e => setForm({ ...form, date: e.target.value })} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg text-sm" required />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">Workout Type</label>
+                  <input type="text" value={form.type} onChange={e => setForm({ ...form, type: e.target.value })} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg text-sm" required />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  {form.category === "Run" && (
+                    <div>
+                      <label className="text-xs font-semibold text-slate-600">Distance (mi)</label>
+                      <input type="number" step="0.1" value={form.distance} onChange={e => setForm({ ...form, distance: e.target.value })} placeholder="5.0" className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg text-sm" required />
+                    </div>
+                  )}
+                  <div>
+                    <label className="text-xs font-semibold text-slate-600">Duration (min)</label>
+                    <input type="number" value={form.duration} onChange={e => setForm({ ...form, duration: e.target.value })} placeholder="45" className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg text-sm" required />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-semibold text-slate-600">Avg HR (bpm)</label>
+                    <input type="number" value={form.avgHR} onChange={e => setForm({ ...form, avgHR: e.target.value })} placeholder="125" className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg text-sm" />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold text-slate-600">Effort / RPE (1–10)</label>
+                    <input type="number" min="1" max="10" value={form.rpe} onChange={e => setForm({ ...form, rpe: e.target.value })} className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg text-sm" required />
+                  </div>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold text-slate-600">Notes</label>
+                  <textarea value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} rows="2" placeholder="How did your legs & breathing feel?" className="w-full mt-1 px-3 py-2 border border-slate-300 rounded-lg text-sm"></textarea>
+                </div>
+                <button type="submit" className="w-full py-2.5 bg-[#1B365D] text-white font-bold rounded-xl text-sm shadow">
+                  {editingId ? "Update Workout" : "Save Workout"}
+                </button>
+              </form>
+            )}
+
+            {/* HR Zones + P1-B Data Backup & Export/Import */}
+            {tab === "zones" && (
+              <div className="space-y-5">
+                <div className="space-y-3">
+                  <h2 className="text-sm font-bold text-slate-800">Karvonen Heart Rate Zones</h2>
+                  <div className="grid grid-cols-2 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                    <div>
+                      <label className="text-xs font-semibold text-slate-600">Max HR (bpm)</label>
+                      <input type="number" value={profile.maxHR} onChange={e => setProfile({ ...profile, maxHR: e.target.value })} className="w-full mt-1 px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-sm" />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold text-slate-600">Resting HR (bpm)</label>
+                      <input type="number" value={profile.restingHR} onChange={e => setProfile({ ...profile, restingHR: e.target.value })} className="w-full mt-1 px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-sm" />
+                    </div>
+                  </div>
+                  <div className="space-y-2.5">
+                    {zones.map(z => (
+                      <div key={z.name} className="flex items-center gap-3 p-3 bg-white border border-slate-200 rounded-xl shadow-sm">
+                        <div className={`w-2.5 h-10 rounded-full ${z.color}`}></div>
+                        <div className="flex-1">
+                          <div className="text-sm font-bold text-slate-900">{z.name} — {z.label}</div>
+                          <div className="text-xs text-slate-500">Target Pace: {z.pace}</div>
+                        </div>
+                        <div className="text-sm font-bold text-[#1B365D]">{z.range}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* P1-B: Data Backup & Export/Import */}
+                <div className="space-y-2.5 pt-2 border-t border-slate-200">
+                  <h2 className="text-sm font-bold text-slate-800">Data Backup & Transfer</h2>
+                  <p className="text-xs text-slate-500">Save a JSON backup to move your history between iPhone and Android, or export workouts to CSV for Excel.</p>
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <button type="button" onClick={exportJSON} className="py-2.5 px-3 bg-[#1B365D] text-white text-xs font-bold rounded-xl shadow-sm">
+                      Export JSON Backup
+                    </button>
+                    <button type="button" onClick={exportCSV} className="py-2.5 px-3 bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-sm">
+                      Export CSV (Excel)
+                    </button>
+                  </div>
+                  <input ref={fileInputRef} type="file" accept=".json,application/json" onChange={handleImportJSON} className="hidden" />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="w-full py-2.5 px-3 bg-slate-100 border border-slate-300 text-slate-800 text-xs font-bold rounded-xl"
+                  >
+                    Import JSON Backup
+                  </button>
+                  {showBackupStatus && (
+                    <div className="text-xs text-center font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg py-1.5">
+                      {showBackupStatus}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </main>
+
+          {/* Bottom Navigation (5 tabs) */}
+          <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md bg-white border-t border-slate-200 flex justify-around py-2 z-20">
+            {[
+              { id: "dashboard", label: "Home", icon: "📊" },
+              { id: "plan", label: "16-Wk Plan", icon: "📅" },
+              { id: "strength", label: "Strength", icon: "🏋️" },
+              { id: "log", label: editingId ? "Edit" : "+ Log", icon: editingId ? "✏️" : "➕" },
+              { id: "zones", label: "Zones/Data", icon: "❤️" },
+            ].map(item => (
+              <button key={item.id} onClick={() => setTab(item.id)} className={`flex flex-col items-center px-2 py-1 rounded-lg text-[11px] font-semibold ${tab === item.id ? "text-[#1B365D]" : "text-slate-400"}`}>
+                <span className="text-lg leading-none mb-0.5">{item.icon}</span>
+                {item.label}
+              </button>
+            ))}
+          </nav>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById("root"));
+    root.render(<App />);
+  </script>
+</body>
+</html>
